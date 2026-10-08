@@ -148,7 +148,7 @@ See [PUBLISHING.md](PUBLISHING.md).
 
 ## More Hoverfly models
 
-Moji is one of eight small on-device models by [Hoverfly](https://rajumark.github.io/hoverfly/), all with the same install, the same free tier and nothing sent to a server.
+Moji is one of nine small on-device models by [Hoverfly](https://rajumark.github.io/hoverfly/), all with the same install, the same free tier and nothing sent to a server.
 
 | Model | What it does | Source |
 |---|---|---|
@@ -159,6 +159,7 @@ Moji is one of eight small on-device models by [Hoverfly](https://rajumark.githu
 | 🛡️ [Gatekeeper](https://rajumark.github.io/gatekeeper/) | Toxic message detection for Indian chat | [GitHub](https://github.com/rajumark/gatekeeper) |
 | 🏚️ [Hideout](https://rajumark.github.io/hideout/) | Finds and hides phone numbers, UPI, Aadhaar and more | [GitHub](https://github.com/rajumark/hideout) |
 | 🖍️ [Chalk](https://rajumark.github.io/chalk/) | Doodle recognition, 345 things from pen strokes | [GitHub](https://github.com/rajumark/chalk) |
+| 📸 [Retake](https://rajumark.github.io/retake/) | Photo quality check: blur, dark, bright, glare, noise, finger | [GitHub](https://github.com/rajumark/retake) |
 
 See them all on the [Hoverfly website](https://rajumark.github.io/hoverfly/#models).
 
