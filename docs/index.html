@@ -689,6 +689,69 @@
   .cs-sub { margin: 40px 0 0; font-size: 16px; color: #bdc1c6; }
   .cs-stat b { display: block; font-size: 22px; font-weight: 600; color: #073042; letter-spacing: -0.01em; }
   @media (max-width: 640px) { .cs-versions { grid-template-columns: 1fr; } .cs-arrow { flex-direction: row; justify-content: center; } }
+.cs-fi { display: inline-flex; width: 34px; height: 34px; padding: 8px; border-radius: 12px; background: #3ddc84; color: #073042; margin-bottom: 12px; }
+  .cs-fact .cs-fi { color: #073042; font-size: 0; line-height: 0; }
+  .cs-fi svg { width: 100%; height: 100%; display: block; }
+  .cs-fact { display: flex; flex-direction: column; align-items: flex-start; }
+  /* compact teaser card */
+  .cs-wrap { padding: 32px 32px 28px !important; }
+  .cs-title { font-size: clamp(30px, 4vw, 42px) !important; }
+  .cs-versions { margin-top: 22px !important; }
+  .cs-ver { padding: 14px 20px !important; }
+  .cs-ver b { font-size: 26px !important; margin-top: 4px !important; }
+  .cs-arrow svg { width: 36px; height: 18px; }
+  .cs-facts { margin-top: 12px !important; gap: 10px !important; }
+  .cs-fact { padding: 14px 16px !important; }
+  .cs-fact b { font-size: 24px !important; }
+  .cs-fi { margin-bottom: 8px !important; width: 30px !important; height: 30px !important; }
+  .cs-trust { margin-top: 14px !important; padding: 14px 18px !important; gap: 14px !important; }
+  .cs-trust-big { font-size: 30px !important; min-width: 72px !important; }
+  .cs-trust p { font-size: 14px !important; line-height: 1.45 !important; }
+  .cs-btn { margin-top: 18px !important; height: 42px !important; }
+  /* animated speed race */
+  .cs-race { margin-top: 22px; padding: 18px 20px 14px; border-radius: 22px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); }
+  .cs-race-row { display: grid; grid-template-columns: 56px 1fr 92px; align-items: center; gap: 12px; margin: 10px 0; }
+  .cs-race-tag { font-family: var(--mono); font-size: 13px; font-weight: 600; color: #bdc1c6; background: rgba(255,255,255,.1); border-radius: 96px; padding: 4px 0; text-align: center; }
+  .cs-race-tag.new { background: #3ddc84; color: #073042; }
+  .cs-race-track { height: 26px; border-radius: 96px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .cs-race-fill { height: 100%; width: 0; border-radius: 96px; transition: width 1.2s cubic-bezier(.2,.8,.2,1); }
+  .cs-race-fill.old { background: #6b7c85; }
+  .cs-race-fill.new { background: linear-gradient(90deg, #3ddc84, #8ef0b8); transition-delay: .25s; }
+  .cs-race.is-on .cs-race-fill { width: var(--w); }
+  .cs-race-val { font-size: 17px; font-weight: 600; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+  .cs-race-val.new { color: #3ddc84; }
+  .cs-race-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .cs-race-badge { font-size: 14px; font-weight: 600; color: #073042; background: #3ddc84; border-radius: 96px; padding: 6px 12px; }
+  .cs-replay { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 96px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+  .cs-replay:hover { background: rgba(255,255,255,.1); }
+  .cs-replay:focus-visible { outline: 3px solid #3ddc84; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .cs-race-fill { transition: none !important; } }
+  /* speed race */
+  .cs-lane { display: grid; grid-template-columns: 56px 1fr 92px; align-items: center; gap: 12px; margin: 12px 0; }
+  .cs-lane-tag { font-family: var(--mono); font-size: 13px; font-weight: 600; color: #bdc1c6; background: rgba(255,255,255,.1); border-radius: 96px; padding: 4px 0; text-align: center; }
+  .cs-lane-tag.new { background: #3ddc84; color: #073042; }
+  .cs-track { position: relative; height: 48px; border-radius: 96px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); overflow: hidden; }
+  .cs-finish { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; background: repeating-conic-gradient(#ffffff 0 25%, #073042 0 50%) 0 0 / 6px 6px; opacity: .85; }
+  .cs-runner { position: absolute; top: 4px; left: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #073042; z-index: 2; }
+  .cs-runner.old { background: #9aa6ad; }
+  .cs-runner.new { background: #3ddc84; box-shadow: 0 0 0 4px rgba(61,220,132,.2); }
+  .cs-trail { position: absolute; left: 0; top: 21px; height: 6px; width: 0; border-radius: 6px; z-index: 1; }
+  .cs-trail.old { background: linear-gradient(90deg, rgba(154,166,173,0), #9aa6ad); }
+  .cs-trail.new { background: linear-gradient(90deg, rgba(61,220,132,0), #3ddc84); }
+  .cs-lane-time { font-size: 16px; font-weight: 600; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+  .cs-lane-time.new { color: #3ddc84; }
+  @keyframes cs-run { from { left: 0; } to { left: calc(100% - 52px); } }
+  @keyframes cs-trail { from { width: 0; } to { width: calc(100% - 26px); } }
+  .cs-race.is-on .cs-runner.old { animation: cs-run var(--t-old) linear forwards; }
+  .cs-race.is-on .cs-runner.new { animation: cs-run var(--t-new) linear forwards; }
+  .cs-race.is-on .cs-trail.old { animation: cs-trail var(--t-old) linear forwards; }
+  .cs-race.is-on .cs-trail.new { animation: cs-trail var(--t-new) linear forwards; }
+  .cs-race { margin-top: 22px; padding: 18px 20px 14px; border-radius: 22px; background: rgba(255,255,255,.04); }
+  .cs-race-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .cs-race .cs-runner { left: calc(100% - 52px); }
+    .cs-race .cs-trail { width: calc(100% - 26px); }
+  }
 </style>
 <script data-goatcounter="https://rajumark.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
@@ -1135,59 +1198,38 @@ moji.close()</code></pre>
 
 <section id="casestudy">
   <div class="cs-wrap">
-    <div class="cs-kicker"><span class="cs-dot" aria-hidden="true"></span>Case study · Moji 2.0.0 → 2.1.0</div>
-    <h2 class="cs-title">2.8x faster in <mark>one release.</mark></h2>
-    <p class="cs-lead">Moji 2.1.0 suggests emoji 2.8x faster than 2.0.0 on a Moto G57 Power, in pure Kotlin. Every top-5 suggestion matches the reference, on all 443 test texts.</p>
+    <div class="cs-kicker"><span class="cs-dot" aria-hidden="true"></span>Case study</div>
+    <h2 class="cs-title">2.8x faster <mark>in one release.</mark></h2>
 
-    <div class="cs-versions">
-      <div class="cs-ver cs-ver-old">
-        <span class="cs-tag">2.0.0</span>
-        <b>2.74 ms</b>
-        <small>per suggestion call</small>
+    <div class="cs-race" id="csRace" style="--t-old:2.8s;--t-new:0.99s">
+      <div class="cs-lane">
+        <span class="cs-lane-tag">2.0.0</span>
+        <div class="cs-track">
+          <div class="cs-trail old"></div>
+          <div class="cs-runner old"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+          <div class="cs-finish" aria-hidden="true"></div>
+        </div>
+        <span class="cs-lane-time">2.74 ms</span>
       </div>
-      <div class="cs-arrow" aria-hidden="true">
-        <svg viewBox="0 0 48 24" width="56" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h42M36 4l8 8-8 8"/></svg>
-        <span>−65%</span>
+      <div class="cs-lane">
+        <span class="cs-lane-tag new">2.1.0</span>
+        <div class="cs-track">
+          <div class="cs-trail new"></div>
+          <div class="cs-runner new"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+          <div class="cs-finish" aria-hidden="true"></div>
+        </div>
+        <span class="cs-lane-time new">0.97 ms</span>
       </div>
-      <div class="cs-ver cs-ver-new">
-        <span class="cs-tag">2.1.0</span>
-        <b>0.97 ms</b>
-        <small>per suggestion call</small>
+      <div class="cs-race-foot">
+        <span class="cs-race-badge">2.8x faster per call</span>
+        <button class="cs-replay" type="button" id="csReplay"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Replay</button>
       </div>
-    </div>
-
-    <div class="cs-bars" role="img" aria-label="Android latency per call: version 2.0.0 at 2.744 ms, version 2.1.0 at 0.965 ms">
-      <div class="cs-row"><span class="cs-label">2.0.0</span><span class="cs-track"><span class="cs-fill cs-fill-before" style="width:100%"></span></span><span class="cs-val">2.74 ms</span></div>
-      <div class="cs-row"><span class="cs-label">2.1.0</span><span class="cs-track"><span class="cs-fill cs-fill-now" style="width:35.2%"></span></span><span class="cs-val">0.97 ms</span></div>
-      <p class="cs-note">Moto G57 Power (Android 17), median of runs, same inputs. Lower is better.</p>
     </div>
 
     <div class="cs-facts">
-      <div class="cs-fact"><b>27%</b><span>faster model load on Android</span></div>
-      <div class="cs-fact"><b>2.0x</b><span>faster on the desktop JVM</span></div>
-      <div class="cs-fact"><b>443/443</b><span>reference texts with identical top-5</span></div>
-    </div>
-
-    <p class="cs-sub">What it took, and what failed along the way:</p>
-    <div class="cs-stories">
-      <div class="cs-story">
-        <span class="cs-story-n">01</span>
-        <h3>A laptop win that failed on the phone</h3>
-        <p>Sixteen parallel sums looked faster on a laptop. On the phone they lost, so 2.1.0 keeps eight.</p>
-        <div class="cs-stat"><b>1.148 vs 1.08 ms</b>slower with sixteen</div>
-      </div>
-      <div class="cs-story">
-        <span class="cs-story-n">02</span>
-        <h3>The NPU that was never there</h3>
-        <p>A 0.070 ms reading looked like a miracle. It was the CPU quietly taking over. With fallback off, the NPU would not compile.</p>
-        <div class="cs-stat"><b>0.070 ms</b>was the CPU, not the NPU</div>
-      </div>
-      <div class="cs-story">
-        <span class="cs-story-n">03</span>
-        <h3>A fast GPU that gave wrong answers</h3>
-        <p>With CPU fallback the GPU run was quick and returned NaN. Speed means nothing until the output matches the reference.</p>
-        <div class="cs-stat"><b>NaN</b>in the output</div>
-      </div>
+      <div class="cs-fact"><span class="cs-fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg></span><b>443/443</b><span>identical top-5 results</span></div>
+      <div class="cs-fact"><span class="cs-fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg></span><b>27%</b><span>faster model load</span></div>
+      <div class="cs-fact"><span class="cs-fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 15a8 8 0 1 1 15 0"/><path d="m12 15 4-4"/><circle cx="12" cy="15" r="1.2"/></svg></span><b>2.0x</b><span>faster on desktop JVM</span></div>
     </div>
 
     <div class="cs-trust">
@@ -1558,5 +1600,25 @@ moji.close()</code></pre>
   })();
 </script>
 
+<script>
+  (function () {
+    var race = document.getElementById('csRace');
+    var btn = document.getElementById('csReplay');
+    if (!race) return;
+    function play() {
+      race.classList.remove('is-on');
+      void race.offsetWidth; // restart the transition
+      race.classList.add('is-on');
+    }
+    btn.addEventListener('click', play);
+    if (!('IntersectionObserver' in window)) { race.classList.add('is-on'); return; }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { play(); io.disconnect(); }
+      });
+    }, { threshold: 0.5 });
+    io.observe(race);
+  })();
+</script>
 </body>
 </html>
