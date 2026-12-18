@@ -20,7 +20,15 @@ internal class Network(bin: ByteArray) {
     /** Row-wise symmetric int8 matrix: w[r][c] = scale[r] * q[r * cols + c]. */
     class Q8(val rows: Int, val cols: Int, val scale: FloatArray, val q: ByteArray) {
         /** Dequantized row-major copy, for the dense layers (float math is faster than int8 on ART). */
-        fun dense(): Dense = Dense(rows, cols, FloatArray(rows * cols) { scale[it / cols] * q[it] })
+        fun dense(): Dense {
+            val out = FloatArray(rows * cols)
+            var k = 0
+            for (r in 0 until rows) {
+                val s = scale[r]
+                for (c in 0 until cols) { out[k] = s * q[k]; k++ }
+            }
+            return Dense(rows, cols, out)
+        }
     }
 
     class Dense(val rows: Int, val cols: Int, val w: FloatArray)
@@ -101,9 +109,7 @@ internal class Network(bin: ByteArray) {
                 val qo = i * 3 * d + ho
                 for (j in 0 until n) {
                     val ko = j * 3 * d + d + ho
-                    var dot = 0f
-                    for (c in 0 until dHead) dot += qkv[qo + c] * qkv[ko + c]
-                    s[j] = dot * inv
+                    s[j] = dot(qkv, qo, qkv, ko, dHead) * inv
                 }
                 softmax(s, n)
                 val ao = i * d + ho
@@ -157,11 +163,39 @@ internal class Network(bin: ByteArray) {
             val cols = m.cols
             val w = m.w
             for (r in 0 until m.rows) {
-                var acc = b[r]
-                var k = r * cols
-                for (c in xo until xo + cols) acc += w[k++] * x[c]
-                out[oo + r] = acc
+                out[oo + r] = b[r] + dot(w, r * cols, x, xo, cols)
             }
+        }
+
+        /**
+         * sum_c a[ao + c] * b[bo + c] over n terms. Four independent accumulators break the serial
+         * add chain (the JIT/ART will not reassociate float sums on its own), so this is ~2-3x faster.
+         * The summation order differs from a plain loop by float rounding only (~1e-7 relative).
+         */
+        private fun dot(a: FloatArray, ao: Int, b: FloatArray, bo: Int, n: Int): Float {
+            var s0 = 0f
+            var s1 = 0f
+            var s2 = 0f
+            var s3 = 0f
+            var s4 = 0f
+            var s5 = 0f
+            var s6 = 0f
+            var s7 = 0f
+            var c = 0
+            val n8 = n and 7.inv()
+            while (c < n8) {
+                s0 += a[ao + c] * b[bo + c]
+                s1 += a[ao + c + 1] * b[bo + c + 1]
+                s2 += a[ao + c + 2] * b[bo + c + 2]
+                s3 += a[ao + c + 3] * b[bo + c + 3]
+                s4 += a[ao + c + 4] * b[bo + c + 4]
+                s5 += a[ao + c + 5] * b[bo + c + 5]
+                s6 += a[ao + c + 6] * b[bo + c + 6]
+                s7 += a[ao + c + 7] * b[bo + c + 7]
+                c += 8
+            }
+            while (c < n) { s0 += a[ao + c] * b[bo + c]; c++ }
+            return ((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))
         }
 
         /** out[oo..] += row r of the matrix (an embedding lookup). */
@@ -191,7 +225,30 @@ internal class Network(bin: ByteArray) {
         }
 
         /** Exact GELU, 0.5 x (1 + erf(x / sqrt 2)), as torch.nn.GELU(). */
-        private fun gelu(x: Float): Float = (0.5 * x * (1.0 + erf(x / 1.4142135623730951))).toFloat()
+        private fun geluExact(x: Double): Double = 0.5 * x * (1.0 + erf(x / 1.4142135623730951))
+
+        private const val GELU_LO = -8f
+        private const val GELU_HI = 8f
+        private const val GELU_PER_UNIT = 256f // table step 1/256: linear-interpolation error ~1e-6
+
+        /** GELU at x = GELU_LO + i / GELU_PER_UNIT, precomputed once from [geluExact]. */
+        private val GELU_TABLE: FloatArray = FloatArray(((GELU_HI - GELU_LO) * GELU_PER_UNIT).toInt() + 2) {
+            geluExact(GELU_LO + it / GELU_PER_UNIT.toDouble()).toFloat()
+        }
+
+        /**
+         * GELU via table lookup + linear interpolation. Outside [GELU_LO, GELU_HI] it is the exact
+         * limit (0 below, x above), where erf has saturated. The table replaces a per-element exp/erf
+         * (the largest per-call cost after the matrix products), with error ~1e-6 instead of ~1e-7.
+         */
+        private fun gelu(x: Float): Float {
+            if (x >= GELU_HI) return x
+            if (x <= GELU_LO) return 0f
+            val p = (x - GELU_LO) * GELU_PER_UNIT
+            val i = p.toInt()
+            val f = p - i
+            return GELU_TABLE[i] + f * (GELU_TABLE[i + 1] - GELU_TABLE[i])
+        }
 
         /** erf via the Numerical Recipes erfc Chebyshev fit, fractional error < 1.2e-7. */
         private fun erf(z: Double): Double {

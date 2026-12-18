@@ -49,7 +49,9 @@ public class Moji internal constructor(open: (String) -> ByteArray) : AutoClosea
     public fun suggestions(text: String, limit: Int = 8, skinTone: SkinTone? = null): List<MojiSuggestion> {
         require(limit > 0) { "limit must be positive" }
         val p = probabilities(text)
-        return topK(p, minOf(limit, p.size)).map { i ->
+        val top = topK(p, minOf(limit, p.size))
+        return List(top.size) { j ->
+            val i = top[j]
             val e = vocab[i]
             MojiSuggestion(
                 emoji = if (e.skin && skinTone != null) skinTone.applyTo(e.emoji) else e.emoji,
@@ -75,7 +77,7 @@ public class Moji internal constructor(open: (String) -> ByteArray) : AutoClosea
         const val WARM_UP = 20
 
         /** Indices of the k largest values, best first (insertion into a small array; k << n). */
-        fun topK(p: FloatArray, k: Int): List<Int> {
+        fun topK(p: FloatArray, k: Int): IntArray {
             val idx = IntArray(k) { -1 }
             val v = FloatArray(k) { Float.NEGATIVE_INFINITY }
             for (i in p.indices) {
@@ -85,7 +87,8 @@ public class Moji internal constructor(open: (String) -> ByteArray) : AutoClosea
                 while (j > 0 && v[j - 1] < x) { v[j] = v[j - 1]; idx[j] = idx[j - 1]; j-- }
                 v[j] = x; idx[j] = i
             }
-            return idx.filter { it >= 0 }
+            val n = idx.count { it >= 0 }
+            return if (n == k) idx else idx.copyOf(n)
         }
     }
 }

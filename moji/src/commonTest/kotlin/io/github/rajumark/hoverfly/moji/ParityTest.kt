@@ -50,7 +50,7 @@ class ParityTest {
         var maxDiff = 0f
         for (v in vectors) {
             val p = moji.probabilities(v.text)
-            val got = Moji.topK(p, 5)
+            val got = Moji.topK(p, 5).toList()
             if (got[0] == v.top5[0]) top1++
             if (got == v.top5) top5++
             for ((i, e) in v.top5.withIndex()) maxDiff = maxOf(maxDiff, abs(p[e] - v.p5[i]))

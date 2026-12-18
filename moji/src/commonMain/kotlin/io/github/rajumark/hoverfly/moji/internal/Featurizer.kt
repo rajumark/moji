@@ -159,7 +159,95 @@ internal class Featurizer(private val sp: SentencePiece) {
             return feats
         }
 
+        /**
+         * Same ids, same order as hashing [lexicalFeatures] one string at a time, but the features
+         * are hashed straight from their code points: no per-feature strings or boxed ids (both
+         * are costly on ART). Lone surrogates keep the string path so their UTF-8 bytes match exactly.
+         */
         fun gramIds(norm: String): IntArray {
+            val cps = codePoints(norm)
+            for (cp in cps) if (cp in 0xD800..0xDFFF) return gramIdsFromStrings(norm)
+            val sink = GramSink()
+            val ws = IntArray(cps.size)
+            val we = IntArray(cps.size)
+            var nw = 0
+            var start = -1
+            for (k in 0..cps.size) {
+                val w = k < cps.size && isWordChar(cps[k])
+                if (w && start < 0) start = k
+                if (!w && start >= 0) { ws[nw] = start; we[nw] = k; nw++; start = -1 }
+            }
+            for (w in 0 until nw) { // "w:<word>"
+                var h = fnvByte(fnvByte(FNV_OFFSET, 'w'.code), ':'.code)
+                for (k in ws[w] until we[w]) h = fnvCp(h, cps[k])
+                if (!sink.add(h)) return sink.result()
+            }
+            for (w in 0 until nw - 1) { // "b:<word> <word>"
+                var h = fnvByte(fnvByte(FNV_OFFSET, 'b'.code), ':'.code)
+                for (k in ws[w] until we[w]) h = fnvCp(h, cps[k])
+                h = fnvCp(h, ' '.code)
+                for (k in ws[w + 1] until we[w + 1]) h = fnvCp(h, cps[k])
+                if (!sink.add(h)) return sink.result()
+            }
+            val pn = cps.size + 2 // padded with one space on each side
+            for (n in 2..4) for (k in 0..pn - n) {
+                var allSpace = true
+                for (j in k until k + n) if (!isPySpace(paddedCp(cps, j))) { allSpace = false; break }
+                if (allSpace) continue
+                var h = FNV_OFFSET
+                for (j in k until k + n) h = fnvCp(h, paddedCp(cps, j))
+                if (!sink.add(h)) return sink.result()
+            }
+            for (cp in cps) if (isSpaceless(cp)) { // "c:<char>"
+                val h = fnvCp(fnvByte(fnvByte(FNV_OFFSET, 'c'.code), ':'.code), cp)
+                if (!sink.add(h)) return sink.result()
+            }
+            return sink.result()
+        }
+
+        private fun paddedCp(cps: IntArray, j: Int): Int =
+            if (j == 0 || j == cps.size + 1) ' '.code else cps[j - 1]
+
+        private const val FNV_OFFSET = 0x811C9DC5L
+
+        private fun fnvByte(h: Long, b: Int): Long = ((h xor b.toLong()) * 0x01000193L) and 0xFFFFFFFFL
+
+        /** FNV-1a over the UTF-8 bytes of one code point (same bytes as encodeToByteArray). */
+        private fun fnvCp(h0: Long, cp: Int): Long {
+            var h = h0
+            if (cp < 0x80) return fnvByte(h, cp)
+            if (cp < 0x800) {
+                h = fnvByte(h, 0xC0 or (cp shr 6))
+                return fnvByte(h, 0x80 or (cp and 0x3F))
+            }
+            if (cp < 0x10000) {
+                h = fnvByte(h, 0xE0 or (cp shr 12))
+                h = fnvByte(h, 0x80 or ((cp shr 6) and 0x3F))
+                return fnvByte(h, 0x80 or (cp and 0x3F))
+            }
+            h = fnvByte(h, 0xF0 or (cp shr 18))
+            h = fnvByte(h, 0x80 or ((cp shr 12) and 0x3F))
+            h = fnvByte(h, 0x80 or ((cp shr 6) and 0x3F))
+            return fnvByte(h, 0x80 or (cp and 0x3F))
+        }
+
+        /** Unique bucket ids in first-seen order, stopping at MAX_GRAMS (as the string path did). */
+        private class GramSink {
+            private val ids = IntArray(MAX_GRAMS)
+            private var count = 0
+
+            /** Adds one feature hash; returns false once MAX_GRAMS unique ids are held. */
+            fun add(h: Long): Boolean {
+                val id = (h % (N_BUCKETS - 1) + 1).toInt()
+                for (i in 0 until count) if (ids[i] == id) return true
+                ids[count++] = id
+                return count < MAX_GRAMS
+            }
+
+            fun result(): IntArray = ids.copyOf(count)
+        }
+
+        private fun gramIdsFromStrings(norm: String): IntArray {
             val ids = LinkedHashSet<Int>()
             for (f in lexicalFeatures(norm)) {
                 ids.add((fnv1a(f) % (N_BUCKETS - 1) + 1).toInt())

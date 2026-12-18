@@ -102,7 +102,8 @@ kotlin {
         }
         getByName("embeddedMain").kotlin.srcDir(embedModel.map { it.outputDir })
         jvmMain { resources.srcDir(modelDir) }
-        androidMain { resources.srcDir(modelDir) }
+        // Android reads the model from generated Kotlin constants (no resource lookup, faster load).
+        androidMain { kotlin.srcDir(embedModel.map { it.outputDir }) }
         getByName("androidDeviceTest").dependencies {
             implementation("androidx.test:runner:1.7.0")
             implementation("androidx.test.ext:junit:1.3.0")

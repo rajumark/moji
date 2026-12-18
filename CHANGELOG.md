@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Faster on every platform, with identical outputs: Android about 2.8x faster per call (2.74 ms to 0.97 ms
+  on a Moto G57 Power), JVM about 2x, Wasm about 7x. Model load on Android is about 27% faster.
+- Pure Kotlin only; no new dependencies and no native code.
+- Public API unchanged. Same results as 2.0.0 (top-5 identical on all 443 parity texts).
+- Android now reads the model from generated Kotlin constants instead of a resource file.
+
 ## 2.0.0
 
 - Kotlin Multiplatform: Android, JVM desktop, iOS (arm64 device + simulator), macOS arm64,
