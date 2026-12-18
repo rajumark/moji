@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moji case study: 2.8x faster in pure Kotlin</title>
+<meta name="description" content="How Moji's on-device emoji model got 2.8x faster in pure Kotlin with identical outputs, what worked, what did not, and how we measured.">
+<style>
+  :root { --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --soft:#f6f8fa; --accent:#0f7b6c; --amber:#9a6700; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); line-height:1.6; background:#fff; }
+  main { max-width: 820px; margin: 0 auto; padding: 40px 24px 80px; }
+  a { color: var(--accent); }
+  .back { font-size: 14px; text-decoration: none; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 16px 0 8px; }
+  h2 { font-size: 22px; margin: 44px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  h3 { font-size: 17px; margin: 24px 0 6px; }
+  p.lead { font-size: 18px; color: var(--muted); margin: 0 0 24px; }
+  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap:12px; margin: 24px 0; }
+  .stat { background: var(--soft); border-radius: 8px; padding: 14px 16px; }
+  .stat .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing:.04em; }
+  .stat .v { font-size: 24px; font-weight: 600; margin-top: 4px; }
+  .stat .s { font-size: 12px; color: var(--muted); }
+  img.chart { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 4px; }
+  figure { margin: 16px 0; }
+  figcaption { font-size: 13px; color: var(--muted); }
+  table { width:100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 18px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .note { background: var(--soft); border-left: 4px solid var(--amber); padding: 12px 16px; border-radius: 6px; font-size: 15px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  ul { padding-left: 22px; } li { margin: 6px 0; }
+  .foot { color: var(--muted); font-size: 13px; margin-top: 48px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+
+<a class="back" href="../#casestudy">← Back to Moji</a>
+
+<h1>Making an on-device emoji model 2.8x faster in pure Kotlin</h1>
+<p class="lead">Moji suggests emoji for a piece of text, entirely on the device. This is how one call got faster without changing a single output, and what did not work.</p>
+
+<div class="stats">
+  <div class="stat"><div class="k">Android latency</div><div class="v">2.84x</div><div class="s">2.744 ms to 0.965 ms, Moto G57 Power</div></div>
+  <div class="stat"><div class="k">Android load</div><div class="v">27%</div><div class="s">200 ms to 146 ms</div></div>
+  <div class="stat"><div class="k">JVM latency</div><div class="v">2.0x</div><div class="s">0.387 ms to 0.192 ms</div></div>
+  <div class="stat"><div class="k">Wasm latency</div><div class="v">7.2x</div><div class="s">2.861 ms to 0.396 ms</div></div>
+</div>
+
+<p>Outputs did not change. On 443 reference texts the top-5 emoji match the Python reference on every text, and probabilities differ by at most 3.5e-6, which is float rounding.</p>
+
+<h2>The constraint</h2>
+<p>Moji is pure Kotlin with no native code and no platform runtime. That is a product choice: it works everywhere with nothing to install. Every idea was judged against it. A faster option that needed native code was measured, and then not shipped.</p>
+
+<h2>Where the time went</h2>
+<p>On the phone, the network was about 1.0 ms of a 1.1 ms call. The tokenizer was about 0.1 ms. So the network was the target, not the tokenizer.</p>
+
+<h2>What was kept</h2>
+<ul>
+  <li><strong>Eight parallel sums in the dot product.</strong> A single running sum makes each addition wait for the one before it. Separate sums let the CPU overlap the work. Sixteen was slower on the phone.</li>
+  <li><strong>GELU lookup table.</strong> Replaces a costly <code>erf</code> call in every activation, with linear interpolation.</li>
+  <li><strong>N-gram hashing without strings.</strong> Hashes straight from code points, so no string is built per call.</li>
+  <li><strong>Trie tokenizer.</strong> Walks a trie over code points instead of looking up every substring.</li>
+  <li><strong>Model embedded as Kotlin constants on Android.</strong> Load time fell about 19% against a same-session control.</li>
+</ul>
+
+<figure>
+  <img class="chart" src="assets/android-latency.svg" alt="Bar chart: Android latency from 2.744 ms original to 0.965 ms current">
+  <figcaption>Android latency per call. Medians of 3 to 5 runs on the same device.</figcaption>
+</figure>
+
+<h2>What did not work</h2>
+<p>A case study is more useful with its failures in it.</p>
+<ul>
+  <li><strong>16 accumulators:</strong> looked better on paper, slower on the phone (1.148 vs 1.08 ms).</li>
+  <li><strong>Column-major weights:</strong> slower (2.29 vs 1.45 ms).</li>
+  <li><strong>int8 weights and output layer:</strong> slower. Converting int8 to float inside the loop cost more than the memory it saved.</li>
+  <li><strong>Dropping Kotlin's null and parameter checks:</strong> slower, and it weakens safety.</li>
+  <li><strong>GPU with CPU fallback:</strong> fast, but the output was wrong (NaN). Its timing meant nothing until parity was checked.</li>
+  <li><strong>NPU:</strong> an early reading of 0.070 ms was really the CPU. With fallback turned off, the NPU did not compile on this phone.</li>
+</ul>
+
+<h2>Measuring honestly</h2>
+<div class="note">Phones drift 15 to 20% between sessions. Two runs of identical code, on different days, differed by about 17%. So every change was compared against a control run in the same session, on the same device, using the median of several runs.</div>
+<figure>
+  <img class="chart" src="assets/experiments-vs-control.svg" alt="Bar chart: pure-Kotlin experiments against their same-session controls">
+  <figcaption>Each pair ran back to back. Differences of about 3% are within noise, so those changes were kept only for simpler code.</figcaption>
+</figure>
+
+<h2>Learn from LiteRT</h2>
+<p>Google's LiteRT runtime was about 2.5x faster than our network on the Android CPU. It is not shipped, because it needs a native runtime on every platform and does not cover the tokenizer.</p>
+<figure>
+  <img class="chart" src="assets/accelerators-head.svg" alt="Bar chart: output head on Kotlin, LiteRT CPU and LiteRT GPU">
+  <figcaption>On the small output head the GPU was slower than the CPU, because per-call overhead dominates small layers.</figcaption>
+</figure>
+
+<h2>Honest limits</h2>
+<ul>
+  <li>One phone model (Moto G57 Power, Android 17). Other devices were not measured.</li>
+  <li>No physical iPhone yet. The iOS numbers come from the simulator, which runs on the Mac's own CPU.</li>
+  <li>Run-to-run noise is 10 to 20% on the phone, so read percentages as approximate.</li>
+</ul>
+
+<h2>Reproduce it</h2>
+<p>The tests, the benchmark commands and the results table are in the repository's case study folder, with every number traced to its device, run count and spread.</p>
+<p><a href="https://github.com/rajumark/moji/tree/main/casestudy">Case study source and results (GitHub)</a></p>
+
+<p class="foot">Measured on a Moto G57 Power (Android 17), an Apple Silicon Mac (JVM, Wasm, iOS simulator). Moji 2.1.0.</p>
+
+</main>
+</body>
+</html>

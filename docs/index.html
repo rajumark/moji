@@ -681,6 +681,7 @@
       <a href="#use-cases">Use cases</a>
       <a href="#ideas">Ideas</a>
       <a href="#api">API</a>
+      <a href="#casestudy">Case study</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
     </div>
@@ -1082,6 +1083,21 @@ moji.close()</code></pre>
     </div>
   </div>
   <p class="price-foot">Questions about licensing? Email <a href="mailto:raju348636@gmail.com">raju348636@gmail.com</a> or call / WhatsApp <a class="nowrap" href="tel:+916353321951">+91 63533 21951</a>. Full terms: <a href="https://github.com/rajumark/moji/blob/main/LICENSE">Hoverfly Community License</a>.</p>
+</section>
+
+<section id="casestudy">
+  <div class="section-head">
+    <div class="kicker">Case study</div>
+    <h2>2.8x faster in pure Kotlin, same outputs</h2>
+    <p>How the suggestion call got faster on a real phone, and what did not work.</p>
+  </div>
+  <ul>
+    <li>Sixteen parallel sums looked faster on a laptop, but were slower on the phone (1.148 vs 1.08 ms).</li>
+    <li>An NPU reading of 0.070 ms was really the CPU. With fallback off, the NPU did not compile.</li>
+    <li>A GPU run with CPU fallback was fast, but returned NaN. Its speed meant nothing until the output was checked.</li>
+    <li>Identical code on two days differed by 17%, so every change is compared with a control in the same session.</li>
+  </ul>
+  <p><a class="btn" href="casestudy/" target="_blank" rel="noopener">Read full case study <span aria-hidden="true">↗</span></a></p>
 </section>
 
 <section id="faq">

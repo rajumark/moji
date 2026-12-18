@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" font-family="-apple-system,Helvetica,Arial,sans-serif">
+<rect width="760" height="280" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="600" fill="#37352f">Android latency per suggestion (Moto G57 Power, lower is better)</text>
+<text x="240" y="74" text-anchor="end" font-size="13" fill="#37352f">Original code</text>
+<rect x="250" y="60" width="365.2" height="24" rx="4" fill="#9b9a97"/>
+<text x="623.2" y="77" font-size="13" font-weight="600" fill="#37352f">2.744 ms</text>
+<text x="240" y="118" text-anchor="end" font-size="13" fill="#37352f">Round 2: GELU table</text>
+<rect x="250" y="104" width="181.1" height="24" rx="4" fill="#0f7b6c"/>
+<text x="439.1" y="121" font-size="13" font-weight="600" fill="#37352f">1.361 ms</text>
+<text x="240" y="162" text-anchor="end" font-size="13" fill="#37352f">Round 4: 8 accumulators</text>
+<rect x="250" y="148" width="145.1" height="24" rx="4" fill="#0f7b6c"/>
+<text x="403.1" y="165" font-size="13" font-weight="600" fill="#37352f">1.090 ms</text>
+<text x="240" y="206" text-anchor="end" font-size="13" fill="#37352f">Round 5: trie tokenizer</text>
+<rect x="250" y="192" width="131.6" height="24" rx="4" fill="#0f7b6c"/>
+<text x="389.6" y="209" font-size="13" font-weight="600" fill="#37352f">0.989 ms</text>
+<text x="240" y="250" text-anchor="end" font-size="13" fill="#37352f">E2 to E5: kept (current)</text>
+<rect x="250" y="236" width="128.4" height="24" rx="4" fill="#0f7b6c"/>
+<text x="386.4" y="253" font-size="13" font-weight="600" fill="#37352f">0.965 ms</text>
+<text x="20" y="270" font-size="11" fill="#787774">Medians of 3 to 5 runs. Lower is better. Same device, same inputs.</text>
+</svg>
