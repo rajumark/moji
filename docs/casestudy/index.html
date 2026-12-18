@@ -3,111 +3,378 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moji case study: 2.8x faster in pure Kotlin</title>
-<meta name="description" content="How Moji's on-device emoji model got 2.8x faster in pure Kotlin with identical outputs, what worked, what did not, and how we measured.">
+<title>How we made Moji 2.8x faster in pure Kotlin, with the same answers</title>
+<meta name="description" content="A case study: how Moji's on-device emoji model got 2.8x faster in pure Kotlin with identical outputs, what worked, what did not, and how we measured.">
 <style>
-  :root { --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --soft:#f6f8fa; --accent:#0f7b6c; --amber:#9a6700; }
+  :root {
+    --bg: #ffffff; --text: #202124; --strong: #000000; --muted: #5f6368;
+    --border: #dadce0; --soft: #f1f3f4; --accent: #073042; --accent-hover: #0b4a63;
+    --green: #3ddc84; --green-soft: #c4eed0; --link: #1a73e8; --amber-soft: #fff7e8; --amber: #8a5a00;
+    --font: "Google Sans", "Google Sans Text", "Noto Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    --mono: "Google Sans Code", "Roboto Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; color:var(--ink); line-height:1.6; background:#fff; }
-  main { max-width: 820px; margin: 0 auto; padding: 40px 24px 80px; }
-  a { color: var(--accent); }
-  .back { font-size: 14px; text-decoration: none; }
-  h1 { font-size: 34px; line-height: 1.2; margin: 16px 0 8px; }
-  h2 { font-size: 22px; margin: 44px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
-  h3 { font-size: 17px; margin: 24px 0 6px; }
-  p.lead { font-size: 18px; color: var(--muted); margin: 0 0 24px; }
-  .stats { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap:12px; margin: 24px 0; }
-  .stat { background: var(--soft); border-radius: 8px; padding: 14px 16px; }
-  .stat .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing:.04em; }
-  .stat .v { font-size: 24px; font-weight: 600; margin-top: 4px; }
-  .stat .s { font-size: 12px; color: var(--muted); }
-  img.chart { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 4px; }
-  figure { margin: 16px 0; }
-  figcaption { font-size: 13px; color: var(--muted); }
-  table { width:100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 18px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  .note { background: var(--soft); border-left: 4px solid var(--amber); padding: 12px 16px; border-radius: 6px; font-size: 15px; }
-  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-  ul { padding-left: 22px; } li { margin: 6px 0; }
-  .foot { color: var(--muted); font-size: 13px; margin-top: 48px; border-top: 1px solid var(--line); padding-top: 16px; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+
+  /* top bar with reading progress */
+  .topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .topbar-in { max-width: 1040px; margin: 0 auto; height: 56px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; }
+  .back { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 980px; background: var(--soft); color: var(--accent); font-size: 14px; text-decoration: none; }
+  .back:hover { background: var(--border); }
+  .progress { position: absolute; left: 0; bottom: -1px; height: 3px; width: 0; background: var(--green); }
+
+  /* article column */
+  article { max-width: 720px; margin: 0 auto; padding: 56px 24px 96px; }
+  .kicker { font-size: 14px; font-weight: 500; color: var(--accent); display: inline-flex; align-items: center; gap: 8px; }
+  .kicker-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgba(61,220,132,.25); }
+  h1 { font-size: clamp(36px, 5.4vw, 52px); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; color: var(--strong); margin: 18px 0 18px; }
+  .dek { font-size: 22px; line-height: 1.5; color: var(--muted); margin: 0 0 32px; }
+
+  .byline { display: flex; align-items: center; gap: 14px; padding: 18px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 40px; }
+  .byline img { width: 48px; height: 48px; border-radius: 50%; box-shadow: 0 0 0 3px var(--green); object-fit: cover; }
+  .byline b { display: block; font-size: 16px; color: var(--strong); font-weight: 600; }
+  .byline small { font-size: 14px; color: var(--muted); }
+
+  /* body text */
+  article p { font-size: 20px; line-height: 1.75; margin: 0 0 26px; color: var(--text); }
+  article p.lead::first-letter { float: left; font-size: 84px; line-height: .86; padding: 8px 12px 0 0; color: var(--accent); font-weight: 700; }
+  article h2 { font-size: 30px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: var(--strong); margin: 56px 0 18px; }
+  article h3 { font-size: 22px; line-height: 1.3; font-weight: 600; color: var(--strong); margin: 36px 0 12px; }
+  article a { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  article ul { font-size: 20px; line-height: 1.7; padding-left: 24px; margin: 0 0 26px; }
+  article li { margin: 6px 0; }
+  article strong { color: var(--strong); }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--soft); padding: 2px 6px; border-radius: 6px; color: var(--text); }
+
+  /* pull quote */
+  .pull { margin: 44px 0; padding: 4px 0 4px 26px; border-left: 4px solid var(--green); font-size: 28px; line-height: 1.35; font-weight: 600; color: var(--strong); letter-spacing: -0.01em; }
+  .pull small { display: block; margin-top: 12px; font-size: 15px; font-weight: 400; color: var(--muted); line-height: 1.5; }
+
+  /* key numbers */
+  .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 40px 0; }
+  .num { background: var(--soft); border-radius: 20px; padding: 20px 20px 18px; }
+  .num .v { font-size: 34px; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; line-height: 1.1; }
+  .num .k { font-size: 14px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+
+  /* figures */
+  figure { margin: 40px 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 20px; border: 1px solid var(--border); background: #fff; }
+  figcaption { font-size: 15px; color: var(--muted); line-height: 1.5; margin-top: 12px; }
+
+  /* callouts */
+  .callout { background: var(--soft); border-radius: 20px; padding: 22px 26px; margin: 36px 0; }
+  .callout b { display: block; font-size: 15px; color: var(--accent); margin-bottom: 6px; }
+  .callout p { font-size: 17px !important; line-height: 1.6 !important; margin: 0 !important; }
+  .callout.warn { background: var(--amber-soft); }
+  .callout.warn b { color: var(--amber); }
+
+  /* story sections with a step number */
+  .step { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--green); font-size: 15px; font-weight: 700; margin-right: 10px; vertical-align: middle; }
+
+  /* tables */
+  .table-wrap { overflow-x: auto; margin: 28px 0 36px; border-radius: 20px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--soft); font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: none; }
+  td.good { color: #0b7a3e; font-weight: 600; }
+  td.bad { color: #b3261e; font-weight: 600; }
+  td.num-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* code */
+  pre { background: var(--accent); color: #e8eaed; border-radius: 20px; padding: 22px 24px; overflow-x: auto; font-family: var(--mono); font-size: 14.5px; line-height: 1.6; margin: 30px 0 36px; }
+  pre .c { color: #8fa9b5; }
+  pre .k { color: #3ddc84; }
+  pre .n { color: #8ab4f8; }
+  pre .s { color: #fdd663; }
+
+  /* end block */
+  .end { margin-top: 64px; padding: 36px 32px; border-radius: 28px; background: var(--accent); color: #e8eaed; text-align: left; }
+  .end h2 { color: #fff; margin: 0 0 12px; font-size: 26px; }
+  .end p { color: #bdc1c6; font-size: 17px !important; line-height: 1.6 !important; margin: 0 0 22px !important; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 980px; background: var(--green); color: var(--accent) !important; font-size: 15px; font-weight: 600; text-decoration: none !important; margin: 0 8px 10px 0; }
+  .btn.ghost { background: transparent; color: #fff !important; border: 1px solid rgba(255,255,255,.35); }
+
+  .foot { margin-top: 28px; font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+  @media (max-width: 640px) {
+    article { padding: 36px 20px 72px; }
+    article p, article ul { font-size: 18px; }
+    .dek { font-size: 19px; }
+    article h2 { font-size: 26px; }
+    .pull { font-size: 23px; }
+    .end { padding: 28px 22px; }
+  }
+  .cs-fig { margin: 36px 0; padding: 22px 22px 16px; border: 1px solid var(--border); border-radius: 24px; background: #fff; }
+  .cs-figtitle { font-size: 16px; font-weight: 600; color: var(--strong); margin-bottom: 8px; }
+  .cs-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .cs-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; }
+  .cs-fig figcaption { margin-top: 10px; }
+  .rounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 28px 0 40px; }
+  .round { background: var(--soft); border-radius: 22px; padding: 20px 20px 18px; display: flex; flex-direction: column; }
+  .round-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .round-tag { font-size: 12px; font-weight: 600; color: var(--accent); background: #fff; border-radius: 96px; padding: 4px 10px; font-family: var(--mono); }
+  .round-state { font-size: 12px; font-weight: 600; border-radius: 96px; padding: 4px 10px; }
+  .round-state.ok { background: var(--green-soft); color: #072711; }
+  .round-state.bad { background: #fde7e5; color: #8c1d18; }
+  .round h3 { font-size: 19px !important; margin: 14px 0 8px !important; line-height: 1.3; }
+  .round p { font-size: 15.5px !important; line-height: 1.6 !important; margin: 0 0 10px !important; color: var(--text); }
+  .round-what { color: var(--muted) !important; }
+  .round-res { margin-top: auto; background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; line-height: 1.5; color: var(--strong); }
+  .round-par { font-size: 13.5px !important; color: var(--muted) !important; margin: 10px 0 0 !important; }
+  .table-wrap td.good { color: #0b7a3e; }
 </style>
 </head>
 <body>
-<main>
 
-<a class="back" href="../#casestudy">← Back to Moji</a>
-
-<h1>Making an on-device emoji model 2.8x faster in pure Kotlin</h1>
-<p class="lead">Moji suggests emoji for a piece of text, entirely on the device. This is how one call got faster without changing a single output, and what did not work.</p>
-
-<div class="stats">
-  <div class="stat"><div class="k">Android latency</div><div class="v">2.84x</div><div class="s">2.744 ms to 0.965 ms, Moto G57 Power</div></div>
-  <div class="stat"><div class="k">Android load</div><div class="v">27%</div><div class="s">200 ms to 146 ms</div></div>
-  <div class="stat"><div class="k">JVM latency</div><div class="v">2.0x</div><div class="s">0.387 ms to 0.192 ms</div></div>
-  <div class="stat"><div class="k">Wasm latency</div><div class="v">7.2x</div><div class="s">2.861 ms to 0.396 ms</div></div>
+<div class="topbar">
+  <div class="topbar-in">
+    <a class="back" href="../#casestudy">← Back to Moji</a>
+    <span class="kicker" style="font-size:13px;color:var(--muted)">Case study · 9 min read</span>
+  </div>
+  <div class="progress" id="progress"></div>
 </div>
 
-<p>Outputs did not change. On 443 reference texts the top-5 emoji match the Python reference on every text, and probabilities differ by at most 3.5e-6, which is float rounding.</p>
+<article>
+  <span class="kicker"><span class="kicker-dot" aria-hidden="true"></span>Case study · Moji 2.1.0</span>
+  <h1>How we made an on-device emoji model 2.8x faster in pure Kotlin, and kept every answer the same</h1>
+  <p class="dek">Moji reads a sentence and suggests the emoji that fit. It runs on the phone, not a server. Here is how one call went from 2.7 ms to about 1 ms, with no native code and no new dependency, and the ideas that looked great and failed.</p>
 
-<h2>The constraint</h2>
-<p>Moji is pure Kotlin with no native code and no platform runtime. That is a product choice: it works everywhere with nothing to install. Every idea was judged against it. A faster option that needed native code was measured, and then not shipped.</p>
+  <div class="byline">
+    <img src="https://rajumark.github.io/raju_profile_small_image.png" alt="" width="48" height="48">
+    <div><b>Raju Shingadiya</b><small>Creator of Hoverfly · measured on a Moto G57 Power, December 2026</small></div>
+  </div>
 
-<h2>Where the time went</h2>
-<p>On the phone, the network was about 1.0 ms of a 1.1 ms call. The tokenizer was about 0.1 ms. So the network was the target, not the tokenizer.</p>
+  <p class="lead">A suggestion call that takes 2.7 ms feels instant once. Type a sentence with ten words, and every key press runs the model again. The question was simple: how fast can a small transformer run in plain Kotlin on a mid-range Android phone, before we reach for a native library?</p>
 
-<h2>What was kept</h2>
-<ul>
-  <li><strong>Eight parallel sums in the dot product.</strong> A single running sum makes each addition wait for the one before it. Separate sums let the CPU overlap the work. Sixteen was slower on the phone.</li>
-  <li><strong>GELU lookup table.</strong> Replaces a costly <code>erf</code> call in every activation, with linear interpolation.</li>
-  <li><strong>N-gram hashing without strings.</strong> Hashes straight from code points, so no string is built per call.</li>
-  <li><strong>Trie tokenizer.</strong> Walks a trie over code points instead of looking up every substring.</li>
-  <li><strong>Model embedded as Kotlin constants on Android.</strong> Load time fell about 19% against a same-session control.</li>
-</ul>
+  <div class="numbers">
+    <div class="num"><div class="v">2.84x</div><div class="k">faster per call on Android (2.744 to 0.965 ms)</div></div>
+    <div class="num"><div class="v">27%</div><div class="k">faster model load on Android (200 to 146 ms)</div></div>
+    <div class="num"><div class="v">2.0x</div><div class="k">faster on the desktop JVM (0.387 to 0.192 ms)</div></div>
+    <div class="num"><div class="v">443/443</div><div class="k">reference texts with identical top-5 emoji</div></div>
+  </div>
 
-<figure>
-  <img class="chart" src="assets/android-latency.svg" alt="Bar chart: Android latency from 2.744 ms original to 0.965 ms current">
-  <figcaption>Android latency per call. Medians of 3 to 5 runs on the same device.</figcaption>
-</figure>
+  <h2><span class="step">1</span>Measure before you touch anything</h2>
+  <p>The first rule was to stop guessing. We profiled the original code on the phone. The neural network took about 1.0 ms of a 1.1 ms call. The tokenizer was about 0.11 ms, and n-gram hashing was about 0.03 ms.</p>
+  <p>So the network was the target. Optimizing the tokenizer first would have changed the total by about a tenth.</p>
 
-<h2>What did not work</h2>
-<p>A case study is more useful with its failures in it.</p>
-<ul>
-  <li><strong>16 accumulators:</strong> looked better on paper, slower on the phone (1.148 vs 1.08 ms).</li>
-  <li><strong>Column-major weights:</strong> slower (2.29 vs 1.45 ms).</li>
-  <li><strong>int8 weights and output layer:</strong> slower. Converting int8 to float inside the loop cost more than the memory it saved.</li>
-  <li><strong>Dropping Kotlin's null and parameter checks:</strong> slower, and it weakens safety.</li>
-  <li><strong>GPU with CPU fallback:</strong> fast, but the output was wrong (NaN). Its timing meant nothing until parity was checked.</li>
-  <li><strong>NPU:</strong> an early reading of 0.070 ms was really the CPU. With fallback turned off, the NPU did not compile on this phone.</li>
-</ul>
+  <p class="pull">Optimizing the tokenizer first would have moved the total by about a tenth.<small>The profile decides what to work on next, not intuition.</small></p>
 
-<h2>Measuring honestly</h2>
-<div class="note">Phones drift 15 to 20% between sessions. Two runs of identical code, on different days, differed by about 17%. So every change was compared against a control run in the same session, on the same device, using the median of several runs.</div>
-<figure>
-  <img class="chart" src="assets/experiments-vs-control.svg" alt="Bar chart: pure-Kotlin experiments against their same-session controls">
-  <figcaption>Each pair ran back to back. Differences of about 3% are within noise, so those changes were kept only for simpler code.</figcaption>
-</figure>
+  <h2><span class="step">2</span>Five changes that stayed</h2>
+  <p>Each change was kept only if it passed a parity check against the Python reference, and then ran faster. These are the five that made it into 2.1.0.</p>
 
-<h2>Learn from LiteRT</h2>
-<p>Google's LiteRT runtime was about 2.5x faster than our network on the Android CPU. It is not shipped, because it needs a native runtime on every platform and does not cover the tokenizer.</p>
-<figure>
-  <img class="chart" src="assets/accelerators-head.svg" alt="Bar chart: output head on Kotlin, LiteRT CPU and LiteRT GPU">
-  <figcaption>On the small output head the GPU was slower than the CPU, because per-call overhead dominates small layers.</figcaption>
-</figure>
+  <h3>Eight sums instead of one</h3>
+  <p>The dot product added numbers into one running total. Every addition waited for the one before it. Splitting the total into separate sums lets the CPU overlap the work. Four sums gave 1.76x on the desktop JVM; eight was the best we measured on the phone.</p>
+
+  <h3>A lookup table for GELU</h3>
+  <p>The activation function called <code>erf</code> for every value in every layer. We replaced it with a precomputed table and linear interpolation. The largest probability difference against the reference was 3.5e-6, which is float rounding.</p>
+
+  <h3>Hashing without building strings</h3>
+  <p>The featurizer built a string for each n-gram and then hashed it, which allocated memory on every call. It now hashes straight from the code points, so no string is built in the common case.</p>
+
+  <h3>A trie tokenizer</h3>
+  <p>The tokenizer looked up every substring in a hash map. A trie over code points walks the text once, and it uses primitive arrays. Android dropped to 0.989 ms, and the load time fell to about 159 ms.</p>
+
+  <h3>The model as Kotlin constants</h3>
+  <p>On Android the model used to be read from a resource file at startup. Embedding it as generated Kotlin constants cut the load time from 181 ms to 147 ms in a same-session control.</p>
+
+  <figure>
+    <img src="assets/android-latency.svg" alt="Bar chart: Android latency from 2.744 ms original to 0.965 ms now" width="760" height="330">
+    <figcaption>Android latency per call on the Moto G57 Power. Medians of three to five runs, same inputs.</figcaption>
+  </figure>
+
+  <h2><span class="step">3</span>The phone is not a laptop</h2>
+  <p>Sixteen parallel sums looked like the obvious next step. On the laptop, it looked better on paper. On the phone it was slower: 1.148 ms against 1.08 ms. We kept eight.</p>
+  <p>A laptop is a different machine, and the same change can land differently on each. The lesson is not "eight is magic". It is "measure on the device you ship to".</p>
+
+  <div class="callout warn">
+    <b>Watch out</b>
+    <p>A faster number on your development machine tells you very little about your users' phones. Always measure on the lowest-end device you support.</p>
+  </div>
+
+  <h2><span class="step">4</span>Same session or it did not happen</h2>
+  <p>Identical code measured on two different days came out 17% apart: 0.978 ms one day, 1.148 ms the next. The phone had simply drifted.</p>
+  <p>So every experiment was compared with a control run right next to it, in the same session, on the same device, with the median of several runs. Two early comparisons across sessions turned out to be misleading, and we threw them away.</p>
+
+  <p class="pull">Two runs of identical code, two days apart, differed by 17%.<small>A number from another day is not a control.</small></p>
+
+  <figure>
+    <img src="assets/experiments-vs-control.svg" alt="Bar chart: each pure-Kotlin experiment against its same-session control" width="760" height="330">
+    <figcaption>Each pair ran back to back. Differences around 3% are within noise, so those changes were kept only because the code got simpler.</figcaption>
+  </figure>
+
+  <h2><span class="step">5</span>The experiments that failed</h2>
+  <p>This is the part most write-ups leave out. These ideas were built, measured and thrown away.</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Idea</th><th>Result</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Sixteen sums in the dot product</td><td class="bad">1.148 vs 1.08 ms</td><td>Slower on the phone's pipeline</td></tr>
+        <tr><td>Column-major weights</td><td class="bad">2.29 vs 1.45 ms</td><td>Loop shape does not vectorize well on this runtime</td></tr>
+        <tr><td>int8 output layer</td><td class="bad">1.286 vs 1.186 ms</td><td>Converting int8 to float costs more than the memory it saves</td></tr>
+        <tr><td>Dropping Kotlin's null and parameter checks</td><td class="bad">1.079 vs 0.978 ms</td><td>Slower, and it weakens safety for Java callers</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>There was one more: a NEON kernel written in C++ reached about 20% faster than round five. It works, and it is on a branch. We did not ship it, because it would add native code to a library whose promise is pure Kotlin. That is a product decision, not a technical one, so it stays on the branch.</p>
+
+  <h2><span class="step">6</span>Two things that looked like wins</h2>
+  <p>Early on, a neural processing unit (NPU) reading of 0.070 ms looked like a breakthrough. It was not. The runtime had quietly fallen back to the CPU. With fallback turned off, the NPU would not compile on this phone at all.</p>
+  <p>A GPU run with CPU fallback was also fast, and it returned NaN. Its speed meant nothing until the output was checked against the reference, and then it was rejected.</p>
+
+  <div class="callout warn">
+    <b>Rule we follow now</b>
+    <p>Disable silent fallbacks when you test an accelerator, then confirm which one actually ran. Then check the output, and only then look at the time.</p>
+  </div>
+
+  <h2><span class="step">7</span>What Google's LiteRT runtime told us</h2>
+  <p>We also tried LiteRT, Google's on-device inference runtime, as a reference point. On the phone's CPU, its network ran about 2.5x faster than ours: 0.327 ms against 0.829 ms, with identical top-5 results.</p>
+  <p>It did not ship. It needs a native runtime on every platform, and it does not cover the tokenizer. A fair end-to-end comparison would need a LiteRT tokenizer too, which we have not built.</p>
+
+  <figure>
+    <img src="assets/accelerators-head.svg" alt="Bar chart: output head on Kotlin, LiteRT CPU and LiteRT GPU" width="760" height="300">
+    <figcaption>On the small output head, the GPU was slower than the CPU. Per-call overhead dominates small layers.</figcaption>
+  </figure>
+
+  <h2>Round by round</h2>
+<p>This is the full run, from the original code to the shipped version. Each round was kept only if it passed parity and got faster in a same-session comparison.</p>
+<figure class="cs-fig"><div class="cs-figtitle">Speedup over 2.0.0, per round and platform</div><svg viewBox="0 0 680 340" width="100%" role="img" aria-label="Speedup vs baseline per round, by platform"><line x1="56" x2="668" y1="284.0" y2="284.0" stroke="#dadce0"/><text x="46" y="288.0" text-anchor="end" font-size="13" fill="#5f6368">0×</text><line x1="56" x2="668" y1="220.0" y2="220.0" stroke="#dadce0"/><text x="46" y="224.0" text-anchor="end" font-size="13" fill="#5f6368">2×</text><line x1="56" x2="668" y1="156.0" y2="156.0" stroke="#dadce0"/><text x="46" y="160.0" text-anchor="end" font-size="13" fill="#5f6368">4×</text><line x1="56" x2="668" y1="92.0" y2="92.0" stroke="#dadce0"/><text x="46" y="96.0" text-anchor="end" font-size="13" fill="#5f6368">6×</text><line x1="56" x2="668" y1="28.0" y2="28.0" stroke="#dadce0"/><text x="46" y="32.0" text-anchor="end" font-size="13" fill="#5f6368">8×</text><text x="107.0" y="310" text-anchor="middle" font-size="14" fill="#202124">Round 1</text><rect x="76.0" y="227.7" width="18" height="56.3" rx="5" fill="#073042"/><text x="85.0" y="220.7" text-anchor="middle" font-size="12" font-weight="700" fill="#073042">1.76×</text><text x="107.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text><text x="129.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text><text x="209.0" y="310" text-anchor="middle" font-size="14" fill="#202124">Round 2</text><rect x="178.0" y="226.4" width="18" height="57.6" rx="5" fill="#073042"/><text x="187.0" y="219.4" text-anchor="middle" font-size="12" font-weight="700" fill="#073042">1.80×</text><rect x="200.0" y="219.4" width="18" height="64.6" rx="5" fill="#0f7b6c"/><text x="209.0" y="212.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0f7b6c">2.02×</text><text x="231.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text><text x="311.0" y="310" text-anchor="middle" font-size="14" fill="#202124">Round 3</text><rect x="280.0" y="225.8" width="18" height="58.2" rx="5" fill="#073042"/><text x="289.0" y="218.8" text-anchor="middle" font-size="12" font-weight="700" fill="#073042">1.82×</text><rect x="302.0" y="221.3" width="18" height="62.7" rx="5" fill="#0f7b6c"/><text x="311.0" y="214.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0f7b6c">1.96×</text><rect x="324.0" y="60.6" width="18" height="223.4" rx="5" fill="#d9730d"/><text x="333.0" y="53.6" text-anchor="middle" font-size="12" font-weight="700" fill="#d9730d">6.98×</text><text x="413.0" y="310" text-anchor="middle" font-size="14" fill="#202124">Round 4</text><rect x="382.0" y="219.4" width="18" height="64.6" rx="5" fill="#073042"/><text x="391.0" y="212.4" text-anchor="middle" font-size="12" font-weight="700" fill="#073042">2.02×</text><rect x="404.0" y="203.4" width="18" height="80.6" rx="5" fill="#0f7b6c"/><text x="413.0" y="196.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0f7b6c">2.52×</text><rect x="426.0" y="53.0" width="18" height="231.0" rx="5" fill="#d9730d"/><text x="435.0" y="46.0" text-anchor="middle" font-size="12" font-weight="700" fill="#d9730d">7.22×</text><text x="515.0" y="310" text-anchor="middle" font-size="14" fill="#202124">Round 5</text><rect x="484.0" y="219.4" width="18" height="64.6" rx="5" fill="#073042"/><text x="493.0" y="212.4" text-anchor="middle" font-size="12" font-weight="700" fill="#073042">2.02×</text><rect x="506.0" y="195.4" width="18" height="88.6" rx="5" fill="#0f7b6c"/><text x="515.0" y="188.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0f7b6c">2.77×</text><text x="537.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text><text x="617.0" y="310" text-anchor="middle" font-size="14" fill="#202124">E2–E5</text><text x="595.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text><rect x="608.0" y="193.1" width="18" height="90.9" rx="5" fill="#0f7b6c"/><text x="617.0" y="186.1" text-anchor="middle" font-size="12" font-weight="700" fill="#0f7b6c">2.84×</text><text x="639.0" y="278" text-anchor="middle" font-size="12" fill="#9aa0a6">–</text></svg><div class="cs-legend"><span><i style="background:#073042"></i>Desktop JVM</span><span><i style="background:#0f7b6c"></i>Android (phone)</span><span><i style="background:#d9730d"></i>Wasm (Node)</span></div><figcaption>Higher is better. Gaps mean that round was not measured on that platform. The Wasm jump is measured, but the bar is much taller than the others, so compare the labels, not just the heights.</figcaption></figure>
+<figure class="cs-fig"><div class="cs-figtitle">Android latency per call, round by round</div><svg viewBox="0 0 680 320" width="100%" role="img" aria-label="Android latency per call by round"><text x="0" y="36" font-size="14" fill="#202124">2.0.0 (original)</text><rect x="200" y="20" width="331.2" height="24" rx="6" fill="#9aa0a6"/><text x="541.2" y="37" font-size="14" font-weight="700" fill="#202124">2.744 ms</text><text x="0" y="80" font-size="14" fill="#202124">Round 2 (with R1)</text><rect x="200" y="64" width="164.3" height="24" rx="6" fill="#0f7b6c"/><text x="374.3" y="81" font-size="14" font-weight="700" fill="#202124">1.361 ms</text><text x="0" y="124" font-size="14" fill="#202124">Round 3</text><rect x="200" y="108" width="169.0" height="24" rx="6" fill="#0f7b6c"/><text x="379.0" y="125" font-size="14" font-weight="700" fill="#202124">1.400 ms</text><text x="0" y="168" font-size="14" fill="#202124">Round 4</text><rect x="200" y="152" width="131.6" height="24" rx="6" fill="#0f7b6c"/><text x="341.6" y="169" font-size="14" font-weight="700" fill="#202124">1.090 ms</text><text x="0" y="212" font-size="14" fill="#202124">Round 5</text><rect x="200" y="196" width="119.4" height="24" rx="6" fill="#0f7b6c"/><text x="329.4" y="213" font-size="14" font-weight="700" fill="#202124">0.989 ms</text><text x="0" y="256" font-size="14" fill="#202124">E2–E5 (shipped)</text><rect x="200" y="240" width="116.5" height="24" rx="6" fill="#073042"/><text x="326.5" y="257" font-size="14" font-weight="700" fill="#202124">0.965 ms</text></svg><figcaption>Moto G57 Power. Round 1 was not measured on the phone alone, so its gain is included in the Round 2 bar. Lower is better.</figcaption></figure>
+<div class="rounds"><div class="round">
+  <div class="round-head"><span class="round-tag">Baseline</span><span class="round-state ok">reference</span></div>
+  <h3>The original code</h3>
+  <p class="round-what">Default code, unchanged. The reference for every speedup.</p>
+  <p class="round-why"><b>Why:</b> Nothing to fix yet. The first step was finding where the time goes: about 83% of the JVM time is the network.</p>
+  <div class="round-res">JVM 0.387 ms · Android 2.744 ms · Wasm 2.861 ms</div>
+  <p class="round-par">Reference</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Round 1</span><span class="round-state ok">kept</span></div>
+  <h3>Four parallel sums</h3>
+  <p class="round-what">The dot product adds into four separate totals, not one. Network.kt.</p>
+  <p class="round-why"><b>Why:</b> A single running total makes every addition wait for the previous one. Separate totals let the CPU overlap the work.</p>
+  <div class="round-res">JVM 0.220 ms · <b>1.76×</b></div>
+  <p class="round-par">Summation order changes by about 1e-7, inside tolerance.</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Round 2</span><span class="round-state ok">kept</span></div>
+  <h3>A lookup table for GELU</h3>
+  <p class="round-what">GELU reads a 4,098-entry table with linear interpolation, instead of computing erf for every value. Network.kt.</p>
+  <p class="round-why"><b>Why:</b> The activation function was the largest cost after the matrix products.</p>
+  <div class="round-res">Android 1.361 ms · <b>2.02×</b> · JVM 0.215 ms · <b>1.80×</b></div>
+  <p class="round-par">Top-5 443/443 identical · max difference 3.5e-6</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Round 3</span><span class="round-state ok">kept</span></div>
+  <h3>Hashing n-grams without strings</h3>
+  <p class="round-what">The featurizer hashes the same UTF-8 bytes straight from code points, in the same order, with the same id cap. Featurizer.kt.</p>
+  <p class="round-why"><b>Why:</b> It used to build one string and one boxed id per n-gram, on every call. Lone surrogates keep the old path.</p>
+  <div class="round-res">Wasm 0.410 ms · <b>6.98×</b> · Android 1.400 ms (within noise) · JVM 0.213 ms</div>
+  <p class="round-par">Featurizer ids identical to the reference</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Round 4</span><span class="round-state ok">kept</span></div>
+  <h3>Eight parallel sums</h3>
+  <p class="round-what">The dot product uses eight totals instead of four. Network.kt.</p>
+  <p class="round-why"><b>Why:</b> On the phone this was the largest gain after round 2. Sixteen was tested and was slower on both the phone and the JVM.</p>
+  <div class="round-res">Android 1.090 ms · <b>2.52×</b> (five runs 1.08 to 1.26) · Wasm 0.396 ms · <b>7.22×</b> · JVM 0.192 ms · <b>2.02×</b></div>
+  <p class="round-par">Top-5 443/443 · max difference 3.2e-6</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Round 5</span><span class="round-state ok">kept</span></div>
+  <h3>A trie tokenizer</h3>
+  <p class="round-what">The SentencePiece tokenizer walks a trie over code points, with primitive arrays. SentencePiece.kt.</p>
+  <p class="round-why"><b>Why:</b> The old version looked up every substring in a hash map. A first boxed version cut less time and raised load to 210 ms, so it was rebuilt with primitive arrays.</p>
+  <div class="round-res">Android 0.989 ms · <b>2.77×</b> · load about 159 ms · JVM 0.192 ms · <b>2.02×</b></div>
+  <p class="round-par">Featurizer 443/443 identical · Wasm not re-measured</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">E2–E5</span><span class="round-state ok">kept</span></div>
+  <h3>Small kept experiments</h3>
+  <p class="round-what">A plain-loop Q8 to float conversion (E2), an IntArray backtrack (E4), a primitive top-K (E5), and the model embedded as Kotlin constants on Android (E3).</p>
+  <p class="round-why"><b>Why:</b> Each one was compared with a control run in the same session. The loop and array changes were about 3% each, within noise, and kept for simpler code. Embedding cut load about 19%.</p>
+  <div class="round-res">Android 0.965 ms · <b>2.84×</b> · load 146 ms</div>
+  <p class="round-par">Device and JVM top-5 443/443</p>
+</div><div class="round">
+  <div class="round-head"><span class="round-tag">Branch only</span><span class="round-state bad">not shipped</span></div>
+  <h3>NEON kernel (Android)</h3>
+  <p class="round-what">The dense layers run through a hand-written ARM NEON kernel, called over JNI. Branch exp/android-neon.</p>
+  <p class="round-why"><b>Why:</b> It was the fastest Android result we measured, about 20% under round 5. It needs native code, which breaks the pure-Kotlin promise, so it is not shipped.</p>
+  <div class="round-res">Android 0.790 ms · <b>3.47×</b></div>
+  <p class="round-par">Featurizer 443/443 · top-5 443/443 · max difference 3.0e-6</p>
+</div></div>
+
+<h2>Pure-Kotlin experiments</h2>
+<p>After round five, the question was: is there more to gain without leaving pure Kotlin? Each experiment was compared with a control measured in the same session. Controls from different sessions are not comparable.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Exp</th><th>Change</th><th>Result</th><th>Same-session control</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>E0 / E0b</td><td>Same code, two sessions</td><td class="bad">0.978 vs 1.148 ms</td><td>17% drift on identical code</td><td>Baseline per session only</td></tr>
+<tr><td>E1</td><td>Compiler flags that drop null and parameter checks</td><td class="bad">1.079 ms</td><td>0.978 ms (different session)</td><td>Rejected: slower, weaker checks</td></tr>
+<tr><td>E2</td><td>Plain-loop Q8 to float conversion</td><td>0.976 ms</td><td>0.999 ms</td><td>Kept (within noise)</td></tr>
+<tr><td>E3</td><td>Model embedded as Kotlin constants</td><td>load 147 ms</td><td>load 181 ms</td><td>Kept (load −19%)</td></tr>
+<tr><td>E4</td><td>IntArray tokenizer backtrack</td><td>0.966 ms</td><td>1.001 ms</td><td>Kept (within noise)</td></tr>
+<tr><td>E5</td><td>Primitive top-K result</td><td>0.965 ms</td><td>0.995 ms</td><td>Kept (within noise)</td></tr>
+</tbody></table></div>
+
+<h2>Checking the alternatives</h2>
+<p>We measured LiteRT and the GPU and NPU paths on the same phone, with fallback disabled, so no result could quietly run on the CPU.</p>
+<h3>The output head, five ways</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Runtime</th><th>Median</th><th>What happened</th></tr></thead>
+<tbody>
+<tr><td>Kotlin (library style)</td><td class="num-cell">0.276 ms</td><td>Plain Kotlin, same shapes, random weights (timing only)</td></tr>
+<tr><td>LiteRT CPU (XNNPACK)</td><td class="good num-cell">0.085 ms</td><td>Fully accelerated, fallback off. About 3.3× the Kotlin head</td></tr>
+<tr><td>LiteRT GPU (Adreno 710)</td><td class="num-cell">0.162 ms</td><td>Slower than the CPU: per-call overhead dominates a small layer</td></tr>
+<tr><td>LiteRT NPU</td><td class="num-cell">–</td><td>Not available on this phone. The earlier 0.070 ms was the CPU</td></tr>
+</tbody></table></div>
+<h3>The full network, attention included</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Path</th><th>Median</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Kotlin network only</td><td class="num-cell">0.829 ms</td><td>Same token and n-gram ids as LiteRT</td></tr>
+<tr><td>LiteRT CPU, variable length</td><td class="good num-cell">0.327 ms</td><td>Network only, no tokenizer. Identical top-5 on all 443 texts</td></tr>
+<tr><td>Kotlin full pipeline</td><td class="num-cell">0.945 ms</td><td>Tokenizer, featurizer and network</td></tr>
+<tr><td>LiteRT GPU, full graph</td><td class="bad">not compiled</td><td>Some attention ops are not accelerated</td></tr>
+<tr><td>LiteRT GPU with CPU fallback</td><td class="bad">2.01 ms, rejected</td><td>Output was NaN and the top-5 wrong, so the time means nothing</td></tr>
+</tbody></table></div>
+<div class="callout warn"><b>Why LiteRT is not shipped</b><p>It is about 2.5× faster on the network, but it needs a native runtime on each platform, and it does not cover the tokenizer. A fair end-to-end comparison needs LiteRT to run dynamic lengths on the same texts, and that is not built yet.</p></div>
+<div class="callout"><b>A tanh GELU shortcut was not enough</b><p>The GPU could not run exact GELU, so we tried tanh GELU. Its difference from the exact reference was 2.2e-4, far above the library's 3e-6 tolerance. It was not kept.</p></div>
 
 <h2>Honest limits</h2>
-<ul>
-  <li>One phone model (Moto G57 Power, Android 17). Other devices were not measured.</li>
-  <li>No physical iPhone yet. The iOS numbers come from the simulator, which runs on the Mac's own CPU.</li>
-  <li>Run-to-run noise is 10 to 20% on the phone, so read percentages as approximate.</li>
-</ul>
+  <ul>
+    <li>One phone: a Moto G57 Power on Android 17. Other devices were not measured.</li>
+    <li>No physical iPhone yet. The iOS number, 2.29 ms, comes from the simulator on the Mac's own CPU, so it is not a phone number.</li>
+    <li>Run-to-run noise on the phone is 10 to 20%. Treat small percentages as approximate.</li>
+      </ul>
 
-<h2>Reproduce it</h2>
-<p>The tests, the benchmark commands and the results table are in the repository's case study folder, with every number traced to its device, run count and spread.</p>
-<p><a href="https://github.com/rajumark/moji/tree/main/casestudy">Case study source and results (GitHub)</a></p>
+  <h2>Try to reproduce it</h2>
+  <p>The tests, the benchmark commands and every number in this article are in the repository. Each figure is traced to its device, run count and spread in one results file.</p>
 
-<p class="foot">Measured on a Moto G57 Power (Android 17), an Apple Silicon Mac (JVM, Wasm, iOS simulator). Moji 2.1.0.</p>
+  <pre><span class="c">// Parity first: the same top-5 emoji as the reference, on 443 texts</span>
+<span class="k">val</span> top = Moji().suggestions(text, limit = <span class="n">5</span>)
+<span class="c">// Speed second: same device, same session, median of several runs</span>
+<span class="k">repeat</span>(<span class="n">200</span>) { moji.suggestions(sample) }   <span class="c">// warm-up</span></pre>
 
-</main>
+  <div class="end">
+    <h2>Use Moji, or read the code</h2>
+    <p>Moji is pure Kotlin with no new dependencies, and it runs on Android, iOS, macOS, the JVM, JavaScript and WebAssembly. Version 2.1.0 is available on Maven Central.</p>
+    <a class="btn" href="https://github.com/rajumark/moji/tree/main/casestudy">Case study source ↗</a>
+    <a class="btn ghost" href="../">Back to Moji</a>
+  </div>
+
+  <p class="foot">Measured on a Moto G57 Power (Android 17, ARM Cortex-A55 cores), an Apple Silicon Mac (JVM, Wasm, iOS simulator), December 2026. All numbers are medians unless noted. Moji 2.1.0.</p>
+</article>
+
+<script>
+  // Reading progress bar under the top bar
+  (function () {
+    var bar = document.getElementById('progress');
+    function update() {
+      var h = document.documentElement;
+      var max = h.scrollHeight - h.clientHeight;
+      bar.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + '%';
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    update();
+  })();
+</script>
 </body>
 </html>
